@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cosmic Constellation</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: radial-gradient(ellipse at center, #0f0f23 0%, #000000 100%);
+            overflow: hidden;
+            cursor: crosshair;
+        }
+
+        #canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+
+        .overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 2;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+        }
+
+        .title {
+            font-size: clamp(2rem, 8vw, 5rem);
+            font-weight: 200;
+            color: rgba(255, 255, 255, 0.9);
+            margin-bottom: 1rem;
+            text-shadow: 0 0 20px rgba(100, 200, 255, 0.5);
+            letter-spacing: 2px;
+            animation: titleGlow 3s ease-in-out infinite alternate;
+        }
+
+        .subtitle {
+            font-size: clamp(1rem, 3vw, 1.5rem);
+            color: rgba(255, 255, 255, 0.6);
+            margin-bottom: 3rem;
+            font-weight: 300;
+            letter-spacing: 1px;
+        }
+
+        .controls {
+            position: fixed;
+            bottom: 2rem;
+            right: 2rem;
+            z-index: 3;
+            display: flex;
+            gap: 1rem;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+        }
+
+        .control-btn {
+            padding: 0.8rem 1.5rem;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: white;
+            border-radius: 25px;
+            cursor: pointer;
+            backdrop-filter: blur(10px);
+            transition: all 0.3s ease;
+            font-size: 0.9rem;
+            pointer-events: auto;
+        }
+
+        .control-btn:hover {
+            background: rgba(255, 255, 255, 0.2);
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(100, 200, 255, 0.3);
+        }
+
+        .control-btn.active {
+            background: rgba(100, 200, 255, 0.3);
+            border-color: rgba(100, 200, 255, 0.5);
+        }
+
+        .info {
+            position: fixed;
+            bottom: 2rem;
+            left: 2rem;
+            z-index: 3;
+            color: rgba(255, 255, 255, 0.5);
+            font-size: 0.9rem;
+            max-width: 300px;
+        }
+
+        @keyframes titleGlow {
+            0% { text-shadow: 0 0 20px rgba(100, 200, 255, 0.5); }
+            100% { text-shadow: 0 0 30px rgba(100, 200, 255, 0.8), 0 0 40px rgba(100, 200, 255, 0.3); }
+        }
+
+        @media (max-width: 768px) {
+            .controls {
+                bottom: 1rem;
+                right: 1rem;
+                left: 1rem;
+                justify-content: center;
+            }
+            
+            .control-btn {
+                padding: 0.6rem 1rem;
+                font-size: 0.8rem;
+            }
+            
+            .info {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+    
+    <div class="overlay">
+        <h1 class="title">COSMIC CONSTELLATION</h1>
+        <p class="subtitle">Move your cursor to explore the universe</p>
+    </div>
+
+    <div class="controls">
+        <button class="control-btn" id="modeBtn">Gravity Mode</button>
+        <button class="control-btn" id="colorBtn">Cycle Colors</button>
+        <button class="control-btn" id="resetBtn">Reset</button>
+    </div>
+
+    <div class="info">
+        <p>🌟 Move mouse to attract particles<br>
+        🎨 Change colors and gravity modes<br>
+        ✨ Watch the cosmic dance unfold</p>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        
+        let width = window.innerWidth;
+        let height = window.innerHeight;
+        
+        canvas.width = width;
+        canvas.height = height;
+
+        // Particle system
+        const particles = [];
+        const particleCount = window.innerWidth < 768 ? 80 : 150;
+        let mouse = { x: width / 2, y: height / 2 };
+        let gravityMode = false;
+        let colorMode = 0;
+        
+        const colors = [
+            ['#64C8FF', '#9D4EDD', '#FF6B9D'],
+            ['#00F5FF', '#FF3366', '#FFFF00'],
+            ['#FF6B35', '#F7931E', '#FFD23F'],
+            ['#4ECDC4', '#44A08D', '#093637']
+        ];
+
+        class Particle {
+            constructor() {
+                this.x = Math.random() * width;
+                this.y = Math.random() * height;
+                this.vx = (Math.random() - 0.5) * 2;
+                this.vy = (Math.random() - 0.5) * 2;
+                this.size = Math.random() * 3 + 1;
+                this.opacity = Math.random() * 0.8 + 0.2;
+                this.hue = Math.random() * 360;
+                this.life = 1;
+                this.maxLife = Math.random() * 200 + 100;
+                this.trail = [];
+                this.maxTrailLength = 20;
+            }
+
+            update() {
+                // Mouse interaction
+                const dx = mouse.x - this.x;
+                const dy = mouse.y - this.y;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                const maxDistance = 200;
+
+                if (distance < maxDistance) {
+                    const force = (maxDistance - distance) / maxDistance;
+                    const angle = Math.atan2(dy, dx);
+                    
+                    if (gravityMode) {
+                        this.vx += Math.cos(angle) * force * 0.3;
+                        this.vy += Math.sin(angle) * force * 0.3;
+                    } else {
+                        this.vx -= Math.cos(angle) * force * 0.2;
+                        this.vy -= Math.sin(angle) * force * 0.2;
+                    }
+                }
+
+                // Apply friction
+                this.vx *= 0.99;
+                this.vy *= 0.99;
+
+                // Update position
+                this.x += this.vx;
+                this.y += this.vy;
+
+                // Boundary bounce
+                if (this.x < 0 || this.x > width) this.vx *= -0.8;
+                if (this.y < 0 || this.y > height) this.vy *= -0.8;
+                
+                this.x = Math.max(0, Math.min(width, this.x));
+                this.y = Math.max(0, Math.min(height, this.y));
+
+                // Update trail
+                this.trail.push({ x: this.x, y: this.y });
+                if (this.trail.length > this.maxTrailLength) {
+                    this.trail.shift();
+                }
+
+                // Update life
+                this.life++;
+                if (this.life > this.maxLife) {
+                    this.reset();
+                }
+
+                // Update hue for color cycling
+                this.hue += 0.5;
+                if (this.hue > 360) this.hue = 0;
+            }
+
+            reset() {
+                this.x = Math.random() * width;
+                this.y = Math.random() * height;
+                this.vx = (Math.random() - 0.5) * 2;
+                this.vy = (Math.random() - 0.5) * 2;
+                this.life = 0;
+                this.trail = [];
+            }
+
+            draw() {
+                // Draw trail
+                for (let i = 0; i < this.trail.length; i++) {
+                    const point = this.trail[i];
+                    const alpha = (i / this.trail.length) * this.opacity * 0.3;
+                    const size = (i / this.trail.length) * this.size * 0.5;
+                    
+                    ctx.save();
+                    ctx.globalAlpha = alpha;
+                    ctx.beginPath();
+                    
+                    const currentColor = colors[colorMode];
+                    const colorIndex = Math.floor((this.hue / 360) * currentColor.length);
+                    ctx.fillStyle = currentColor[colorIndex];
+                    
+                    ctx.arc(point.x, point.y, size, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
+
+                // Draw main particle
+                ctx.save();
+                ctx.globalAlpha = this.opacity;
+                
+                // Create gradient
+                const gradient = ctx.createRadialGradient(
+                    this.x, this.y, 0,
+                    this.x, this.y, this.size * 2
+                );
+                
+                const currentColor = colors[colorMode];
+                const colorIndex = Math.floor((this.hue / 360) * currentColor.length);
+                gradient.addColorStop(0, currentColor[colorIndex]);
+                gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+                
+                ctx.fillStyle = gradient;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Add glow effect
+                ctx.shadowBlur = 20;
+                ctx.shadowColor = currentColor[colorIndex];
+                ctx.fill();
+                
+                ctx.restore();
+            }
+        }
+
+        // Initialize particles
+        function initParticles() {
+            particles.length = 0;
+            for (let i = 0; i < particleCount; i++) {
+                particles.push(new Particle());
+            }
+        }
+
+        // Draw connections
+        function drawConnections() {
+            for (let i = 0; i < particles.length; i++) {
+                for (let j = i + 1; j < particles.length; j++) {
+                    const dx = particles[i].x - particles[j].x;
+                    const dy = particles[i].y - particles[j].y;
+                    const distance = Math.sqrt(dx * dx + dy * dy);
+                    
+                    if (distance < 100) {
+                        const opacity = (100 - distance) / 100 * 0.1;
+                        ctx.save();
+                        ctx.globalAlpha = opacity;
+                        ctx.strokeStyle = colors[colorMode][0];
+                        ctx.lineWidth = 0.5;
+                        ctx.beginPath();
+                        ctx.moveTo(particles[i].x, particles[i].y);
+                        ctx.lineTo(particles[j].x, particles[j].y);
+                        ctx.stroke();
+                        ctx.restore();
+                    }
+                }
+            }
+        }
+
+        // Animation loop
+        function animate() {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.05)';
+            ctx.fillRect(0, 0, width, height);
+
+            drawConnections();
+
+            particles.forEach(particle => {
+                particle.update();
+                particle.draw();
+            });
+
+            requestAnimationFrame(animate);
+        }
+
+        // Event listeners
+        window.addEventListener('mousemove', (e) => {
+            mouse.x = e.clientX;
+            mouse.y = e.clientY;
+        });
+
+        window.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            mouse.x = e.touches[0].clientX;
+            mouse.y = e.touches[0].clientY;
+        });
+
+        window.addEventListener('resize', () => {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width;
+            canvas.height = height;
+            initParticles();
+        });
+
+        // Control buttons
+        document.getElementById('modeBtn').addEventListener('click', () => {
+            gravityMode = !gravityMode;
+            const btn = document.getElementById('modeBtn');
+            btn.textContent = gravityMode ? 'Repel Mode' : 'Gravity Mode';
+            btn.classList.toggle('active');
+        });
+
+        document.getElementById('colorBtn').addEventListener('click', () => {
+            colorMode = (colorMode + 1) % colors.length;
+        });
+
+        document.getElementById('resetBtn').addEventListener('click', () => {
+            initParticles();
+        });
+
+        // Initialize and start
+        initParticles();
+        animate();
+    </script>
+</body>
+</html>
